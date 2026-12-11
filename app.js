@@ -5,19 +5,42 @@ const KEY = 'haushaltsbuch.v1';
 const DEFAULTS = {
   entries: [],          // {id, type:'in'|'out', amount (Cent), cat, note, date:'YYYY-MM-DD'}
   budget: 0,            // Cent, 0 = aus
-  catsOut: ['Lebensmittel', 'Wohnen', 'Mobilität', 'Freizeit', 'Kleidung', 'Gesundheit', 'Verträge', 'Sonstiges'],
-  catsIn: ['Gehalt', 'Kindergeld', 'Sonstiges'],
+  catsOut: ['Wohnen', 'Lebensmittel', 'Versicherung', 'Handy', 'Fitness', 'TV', 'Social Media', 'Motorrad',
+    'Hobbys', 'Shoppen', 'Mobilität', 'Freizeit', 'Kleidung', 'Gesundheit', 'Verträge', 'Sonstiges'],
+  catsIn: ['Besoldung', 'TG', 'Kindergeld', 'Sonstiges'],
   recurring: [],        // {id, type, amount, cat, note, day (1-31), last:'YYYY-MM' (zuletzt eingetragen)}
 };
 
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && Array.isArray(d.entries)) return { ...DEFAULTS, ...d };
+    if (d && Array.isArray(d.entries)) return { ...structuredClone(DEFAULTS), ...d };
   } catch (_) {}
-  return structuredClone(DEFAULTS);
+  return { ...structuredClone(DEFAULTS), v: 2 };
 }
 let db = load();
+
+// Bestehende Daten auf neue Versionen anheben (läuft nur einmal)
+function migrate() {
+  const v = db.v || 1;
+  if (v < 2) {
+    // Gehalt → Besoldung
+    db.catsIn = db.catsIn.map((c) => (c === 'Gehalt' ? 'Besoldung' : c));
+    for (const x of [...db.entries, ...db.recurring])
+      if (x.type === 'in' && x.cat === 'Gehalt') x.cat = 'Besoldung';
+    const addCats = (list, extra) => {
+      const i = list.includes('Sonstiges') ? list.indexOf('Sonstiges') : list.length;
+      list.splice(i, 0, ...extra.filter((c) => !list.includes(c)));
+    };
+    addCats(db.catsIn, ['TG']);
+    addCats(db.catsOut, ['Versicherung', 'Handy', 'Fitness', 'TV', 'Social Media', 'Motorrad', 'Hobbys', 'Shoppen']);
+    // Alles läuft jetzt zum 1. des Monats
+    for (const r of db.recurring) r.day = 1;
+    db.v = 2;
+    localStorage.setItem(KEY, JSON.stringify(db));
+  }
+}
+migrate();
 function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
 
 // Bitte iOS, die Daten nicht automatisch zu löschen
@@ -112,20 +135,8 @@ function render() {
     bar.classList.toggle('over', rest < 0);
   } else bb.hidden = true;
 
-  // Kategorien
-  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-  $('#catCard').hidden = cats.length === 0;
-  const max = cats.length ? cats[0][1] : 1;
-  $('#cats').innerHTML = '';
-  for (const [name, val] of cats) {
-    const li = document.createElement('li');
-    const pct = sumOut ? Math.round((val / sumOut) * 100) : 0;
-    li.innerHTML = `<div class="row"><span></span><span class="num"></span></div><div class="bar"><div></div></div>`;
-    li.querySelector('.row span').textContent = name;
-    li.querySelector('.row .num').textContent = `${fmt(val)} · ${pct} %`;
-    li.querySelector('.bar div').style.width = (val / max) * 100 + '%';
-    $('#cats').appendChild(li);
-  }
+  // Kuchendiagramm
+  renderPie(byCat, sumOut);
 
   // Buchungsliste, nach Tag gruppiert (neueste zuerst)
   const box = $('#list');
@@ -165,6 +176,75 @@ function render() {
   }
 }
 
+/* ---------- Kuchendiagramm ---------- */
+const MAX_SLICES = 8;        // mehr Farben sind nicht gut unterscheidbar → Rest wird „Weitere“
+let pieSel = null;
+
+function renderPie(byCat, total) {
+  let cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  $('#catCard').hidden = cats.length === 0;
+  if (!cats.length) return;
+  if (cats.length > MAX_SLICES) {
+    const rest = cats.slice(MAX_SLICES - 1);
+    cats = cats.slice(0, MAX_SLICES - 1);
+    cats.push([`Weitere (${rest.length})`, rest.reduce((s, x) => s + x[1], 0), rest.map((x) => x[0])]);
+  }
+  const color = (i, name) => (name.startsWith('Weitere (') ? 'var(--s-other)' : `var(--s${i + 1})`);
+  if (!cats.some(([n]) => n === pieSel)) pieSel = null;
+
+  const svg = $('#pie'), legend = $('#legend');
+  svg.innerHTML = ''; legend.innerHTML = '';
+  const NS = 'http://www.w3.org/2000/svg', R = 100;
+  let a0 = -Math.PI / 2;
+  const items = [];
+
+  cats.forEach(([name, val, members], i) => {
+    const frac = val / total;
+    let shape;
+    if (cats.length === 1) {
+      shape = document.createElementNS(NS, 'circle'); shape.setAttribute('r', R);
+    } else {
+      const a1 = a0 + frac * 2 * Math.PI;
+      const p = (a) => `${(R * Math.cos(a)).toFixed(2)} ${(R * Math.sin(a)).toFixed(2)}`;
+      shape = document.createElementNS(NS, 'path');
+      shape.setAttribute('d', `M0 0 L${p(a0)} A${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${p(a1)} Z`);
+      a0 = a1;
+    }
+    shape.style.fill = color(i, name);
+    const t = document.createElementNS(NS, 'title');
+    t.textContent = `${name}: ${fmt(val)} (${Math.round(frac * 100)} %)`;
+    shape.appendChild(t);
+    svg.appendChild(shape);
+
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="sw"></span><span class="name"></span><span class="val"></span><span class="pct"></span>';
+    li.querySelector('.sw').style.background = color(i, name);
+    li.querySelector('.name').textContent = name;
+    if (members) li.querySelector('.name').title = members.join(', ');
+    li.querySelector('.val').textContent = fmt(val);
+    li.querySelector('.pct').textContent = `${Math.round(frac * 100)} %`;
+    legend.appendChild(li);
+
+    const toggle = () => { pieSel = pieSel === name ? null : name; highlight(); };
+    shape.addEventListener('click', toggle);
+    li.addEventListener('click', toggle);
+    items.push({ name, shape, li, members });
+  });
+
+  function highlight() {
+    for (const it of items) {
+      const on = pieSel === it.name;
+      it.shape.classList.toggle('sel', on);
+      it.shape.classList.toggle('dim', pieSel !== null && !on);
+      it.li.classList.toggle('sel', on);
+      it.li.classList.toggle('dim', pieSel !== null && !on);
+      // Bei „Weitere“ die enthaltenen Kategorien zeigen
+      if (it.members) it.li.querySelector('.name').textContent = on ? it.members.join(', ') : it.name;
+    }
+  }
+  highlight();
+}
+
 /* ---------- Eintrag-Dialog ---------- */
 const dlg = $('#entryDlg');
 let editing = null, fType = 'out', fCat = null;
@@ -192,10 +272,8 @@ function openEntry(type, entry = null) {
   setType(entry ? entry.type : type);
   $('#fAmount').value = entry ? centsToInput(entry.amount) : '';
   $('#fNote').value = entry ? entry.note : '';
-  // Neues Datum: heute, falls aktueller Monat angezeigt wird, sonst der 1. des Monats
-  const today = new Date();
-  const inShownMonth = today.getFullYear() === cur.y && today.getMonth() === cur.m;
-  $('#fDate').value = entry ? entry.date : isoDate(inShownMonth ? today : new Date(cur.y, cur.m, 1));
+  // Neue Buchungen laufen immer zum 1. des angezeigten Monats
+  $('#fDate').value = entry ? entry.date : isoDate(new Date(cur.y, cur.m, 1));
   $('#fDelete').hidden = !entry;
   $('#fRepeat').checked = false;
   $('#fRepeatRow').hidden = !!entry;
@@ -218,10 +296,10 @@ $('#entryForm').addEventListener('submit', (ev) => {
   if (editing) Object.assign(editing, data);
   else if ($('#fRepeat').checked) {
     const r = { id: uid(), type: data.type, amount, cat: data.cat, note: data.note,
-      day: Number(date.slice(8, 10)), last: date.slice(0, 7) };
+      day: 1, last: date.slice(0, 7) };
     db.recurring.push(r);
     db.entries.push({ id: uid(), ...data, recId: r.id });
-    toast(`Wird jetzt jeden Monat am ${r.day}. eingetragen`);
+    toast('Wird jetzt jeden Monat am 1. eingetragen');
   } else db.entries.push({ id: uid(), ...data });
   save();
   dlg.close();
@@ -322,7 +400,7 @@ $('#fileIn').onchange = async (ev) => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.entries)) throw new Error();
     if (!confirm(`Backup mit ${d.entries.length} Buchungen laden? Die aktuellen Daten werden ersetzt.`)) return;
-    db = { ...DEFAULTS, ...d }; save(); applyRecurring(); sdlg.close(); render(); toast('Backup geladen');
+    db = { ...structuredClone(DEFAULTS), ...d }; migrate(); save(); applyRecurring(); sdlg.close(); render(); toast('Backup geladen');
   } catch (_) { toast('Datei ist kein gültiges Backup'); }
 };
 

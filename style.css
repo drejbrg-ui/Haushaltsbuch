@@ -9,12 +9,16 @@
   --out: #b4432f;
   --accent: #2f5d8a;
   --radius: 18px;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; --s-other: #a8a29a;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #16181c; --card: #212429; --ink: #eceae6; --muted: #9a9ea6;
     --line: #30343a; --in: #5cc590; --out: #f08a73; --accent: #8ab4e0;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; --s-other: #6b6f76;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -53,10 +57,6 @@ main { padding: 6px 16px; max-width: 560px; margin: 0 auto; }
 .bar > div { height: 100%; background: var(--accent); border-radius: 4px; transition: width .3s; }
 .bar > div.over { background: var(--out); }
 
-.cats { list-style: none; margin: 0; padding: 0; }
-.cats li { margin: 10px 0; }
-.cats .row { display: flex; justify-content: space-between; font-size: 15px; }
-.cats .bar { height: 6px; margin-top: 4px; }
 
 .list-title { margin: 20px 4px 8px; }
 .day { margin-bottom: 12px; }
@@ -126,3 +126,17 @@ dialog form { padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
 .rec .txt small { display: block; font-size: 13px; color: var(--muted); }
 .rec button { padding: 7px 10px; font-size: 14px; }
 .item .rec-mark { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+.pie-wrap { display: flex; justify-content: center; padding: 4px 0 14px; }
+#pie { width: 220px; height: 220px; overflow: visible; }
+#pie path, #pie circle { stroke: var(--card); stroke-width: 2; stroke-linejoin: round; cursor: pointer; transition: opacity .2s, transform .2s; }
+#pie .dim { opacity: .25; }
+#pie .sel { transform: scale(1.04); }
+.legend { list-style: none; margin: 0; padding: 0; }
+.legend li { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 10px; cursor: pointer; transition: opacity .2s, background .2s; }
+.legend li.sel { background: var(--bg); }
+.legend li.dim { opacity: .4; }
+.legend .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.legend .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend .val { font-variant-numeric: tabular-nums; font-weight: 600; }
+.legend .pct { font-variant-numeric: tabular-nums; color: var(--muted); width: 3.2em; text-align: right; font-size: 14px; }
