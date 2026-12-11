@@ -17,12 +17,19 @@
 </head>
 <body>
 <header class="top">
-  <button class="nav" id="prev" aria-label="Vorheriger Monat">‹</button>
+  <button class="nav" id="prev" aria-label="Zurück">‹</button>
   <h1 id="monthLabel">–</h1>
-  <button class="nav" id="next" aria-label="Nächster Monat">›</button>
+  <button class="nav" id="next" aria-label="Weiter">›</button>
 </header>
+<div class="mode-wrap">
+  <div class="seg mode" role="tablist">
+    <button type="button" class="segbtn on" data-mode="month">Monat</button>
+    <button type="button" class="segbtn" data-mode="year">Jahr</button>
+  </div>
+</div>
 
 <main>
+<div id="monthView">
   <section class="card summary">
     <div class="saldo">
       <span class="label">Übrig diesen Monat</span>
@@ -51,6 +58,50 @@
     <div id="list"></div>
     <p class="empty" id="empty">Noch keine Buchungen in diesem Monat.<br>Tippe auf <b>＋</b>, um loszulegen.</p>
   </section>
+
+</div>
+
+<!-- Jahresübersicht -->
+<div id="yearView" hidden>
+  <section class="card summary">
+    <div class="saldo">
+      <span class="label" id="ySaldoLabel">Übrig im Jahr</span>
+      <span class="big" id="ySaldo">0,00 €</span>
+    </div>
+    <div class="split">
+      <div><span class="label">Einnahmen</span><span class="in" id="ySumIn">0,00 €</span></div>
+      <div><span class="label">Ausgaben</span><span class="out" id="ySumOut">0,00 €</span></div>
+    </div>
+    <div class="split avg">
+      <div><span class="label">Ø Einnahmen / Monat</span><span id="yAvgIn">–</span></div>
+      <div><span class="label">Ø Ausgaben / Monat</span><span id="yAvgOut">–</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Einnahmen und Ausgaben pro Monat</h2>
+    <div class="bar-legend"><span><i class="sw in-bg"></i>Einnahmen</span><span><i class="sw out-bg"></i>Ausgaben</span></div>
+    <svg id="yBars" viewBox="0 0 340 190" role="img" aria-label="Balkendiagramm Einnahmen und Ausgaben pro Monat"></svg>
+    <p class="bar-info" id="yBarInfo">Tippe auf einen Monat für Details.</p>
+  </section>
+
+  <section class="card" id="yCatCard" hidden>
+    <h2>Ausgaben nach Kategorie im Jahr</h2>
+    <div class="pie-wrap">
+      <svg id="yPie" viewBox="-110 -110 220 220" role="img" aria-label="Kuchendiagramm der Jahresausgaben nach Kategorie"></svg>
+    </div>
+    <ul id="yLegend" class="legend"></ul>
+  </section>
+
+  <section class="card months-card">
+    <h2>Monate</h2>
+    <table class="months">
+      <thead><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Übrig</th></tr></thead>
+      <tbody id="yTable"></tbody>
+    </table>
+    <p class="hint">Tippe auf einen Monat, um ihn zu öffnen.</p>
+  </section>
+</div>
 
   <footer class="foot">
     <button class="link" id="openSettings">Einstellungen &amp; Datensicherung</button>

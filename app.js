@@ -102,11 +102,28 @@ const monthKey = () => `${cur.y}-${pad(cur.m + 1)}`;
 const monthName = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const dayName = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
-$('#prev').onclick = () => { cur.m--; if (cur.m < 0) { cur.m = 11; cur.y--; } render(); };
-$('#next').onclick = () => { cur.m++; if (cur.m > 11) { cur.m = 0; cur.y++; } render(); };
+let mode = 'month';   // 'month' | 'year'
+function step(d) {
+  if (mode === 'year') cur.y += d;
+  else { cur.m += d; if (cur.m < 0) { cur.m = 11; cur.y--; } if (cur.m > 11) { cur.m = 0; cur.y++; } }
+  render();
+}
+$('#prev').onclick = () => step(-1);
+$('#next').onclick = () => step(1);
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.mode .segbtn').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  $('#monthView').hidden = m !== 'month';
+  $('#yearView').hidden = m !== 'year';
+  document.body.classList.toggle('year', m === 'year');
+  scrollTo(0, 0);
+  render();
+}
+document.querySelectorAll('.mode .segbtn').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 
 /* ---------- Anzeige ---------- */
 function render() {
+  if (mode === 'year') return renderYear();
   $('#monthLabel').textContent = monthName.format(new Date(cur.y, cur.m, 1));
   const list = db.entries.filter((e) => e.date.startsWith(monthKey()));
 
@@ -178,11 +195,12 @@ function render() {
 
 /* ---------- Kuchendiagramm ---------- */
 const MAX_SLICES = 8;        // mehr Farben sind nicht gut unterscheidbar → Rest wird „Weitere“
-let pieSel = null;
+const pieSelBy = {};
 
-function renderPie(byCat, total) {
+function renderPie(byCat, total, ids = { card: '#catCard', svg: '#pie', legend: '#legend' }) {
+  let pieSel = pieSelBy[ids.svg] ?? null;
   let cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-  $('#catCard').hidden = cats.length === 0;
+  $(ids.card).hidden = cats.length === 0;
   if (!cats.length) return;
   if (cats.length > MAX_SLICES) {
     const rest = cats.slice(MAX_SLICES - 1);
@@ -192,7 +210,7 @@ function renderPie(byCat, total) {
   const color = (i, name) => (name.startsWith('Weitere (') ? 'var(--s-other)' : `var(--s${i + 1})`);
   if (!cats.some(([n]) => n === pieSel)) pieSel = null;
 
-  const svg = $('#pie'), legend = $('#legend');
+  const svg = $(ids.svg), legend = $(ids.legend);
   svg.innerHTML = ''; legend.innerHTML = '';
   const NS = 'http://www.w3.org/2000/svg', R = 100;
   let a0 = -Math.PI / 2;
@@ -225,7 +243,7 @@ function renderPie(byCat, total) {
     li.querySelector('.pct').textContent = `${Math.round(frac * 100)} %`;
     legend.appendChild(li);
 
-    const toggle = () => { pieSel = pieSel === name ? null : name; highlight(); };
+    const toggle = () => { pieSel = pieSel === name ? null : name; pieSelBy[ids.svg] = pieSel; highlight(); };
     shape.addEventListener('click', toggle);
     li.addEventListener('click', toggle);
     items.push({ name, shape, li, members });
@@ -245,13 +263,135 @@ function renderPie(byCat, total) {
   highlight();
 }
 
+/* ---------- Jahresübersicht ---------- */
+const monthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
+const monthLong = new Intl.DateTimeFormat('de-DE', { month: 'long' });
+const fmtShort = (cent) => {           // Achsenbeschriftung: 1.200 € / 2,5 Tsd. €
+  const e = cent / 100;
+  return e >= 10000 ? `${(e / 1000).toLocaleString('de-DE', { maximumFractionDigits: 0 })} Tsd. €`
+    : `${e.toLocaleString('de-DE', { maximumFractionDigits: 0 })} €`;
+};
+const eur0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const fmt0 = (cent) => eur0.format(Math.round(cent / 100));   // Tabelle: ganze Euro, damit es aufs iPhone passt
+let ySel = null;
+
+function renderYear() {
+  $('#monthLabel').textContent = String(cur.y);
+  const months = Array.from({ length: 12 }, () => ({ in: 0, out: 0, n: 0 }));
+  const byCat = {};
+  let sumIn = 0, sumOut = 0;
+  for (const e of db.entries) {
+    if (!e.date.startsWith(cur.y + '-')) continue;
+    const m = Number(e.date.slice(5, 7)) - 1;
+    months[m].n++;
+    if (e.type === 'in') { months[m].in += e.amount; sumIn += e.amount; }
+    else { months[m].out += e.amount; sumOut += e.amount; byCat[e.cat] = (byCat[e.cat] || 0) + e.amount; }
+  }
+  const saldo = sumIn - sumOut;
+  $('#ySaldo').textContent = fmt(saldo);
+  $('#ySaldo').classList.toggle('neg', saldo < 0);
+  $('#ySaldoLabel').textContent = `Übrig im Jahr ${cur.y}`;
+  $('#ySumIn').textContent = fmt(sumIn);
+  $('#ySumOut').textContent = fmt(sumOut);
+  // Durchschnitt über die Monate, in denen etwas gebucht wurde
+  const active = months.filter((m) => m.n > 0).length;
+  $('#yAvgIn').textContent = active ? fmt(Math.round(sumIn / active)) : '–';
+  $('#yAvgOut').textContent = active ? fmt(Math.round(sumOut / active)) : '–';
+
+  renderBars(months);
+  renderPie(byCat, sumOut, { card: '#yCatCard', svg: '#yPie', legend: '#yLegend' });
+
+  // Tabelle
+  const tb = $('#yTable');
+  tb.innerHTML = '';
+  months.forEach((m, i) => {
+    const tr = document.createElement('tr');
+    const s = m.in - m.out;
+    tr.className = m.n ? 'row' : 'row empty';
+    tr.innerHTML = '<td></td><td></td><td></td><td></td>';
+    const td = tr.children;
+    td[0].textContent = monthLong.format(new Date(cur.y, i, 1));
+    td[1].textContent = m.n ? fmt0(m.in) : '–';
+    td[2].textContent = m.n ? fmt0(m.out) : '–';
+    td[3].textContent = m.n ? fmt0(s) : '–';
+    if (m.n && s < 0) td[3].classList.add('neg');
+    tr.onclick = () => { cur.m = i; setMode('month'); };
+    tb.appendChild(tr);
+  });
+  const tr = document.createElement('tr');
+  tr.className = 'sum';
+  tr.innerHTML = '<td>Gesamt</td><td></td><td></td><td></td>';
+  tr.children[1].textContent = fmt0(sumIn);
+  tr.children[2].textContent = fmt0(sumOut);
+  tr.children[3].textContent = fmt0(saldo);
+  if (saldo < 0) tr.children[3].classList.add('neg');
+  tb.appendChild(tr);
+}
+
+function renderBars(months) {
+  const svg = $('#yBars'), NS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+  const W = 340, H = 190, left = 44, top = 8, bottom = 22, plotH = H - top - bottom, plotW = W - left;
+  const max = Math.max(...months.map((m) => Math.max(m.in, m.out)), 1);
+  // „schöne“ Achsenschritte
+  const raw = max / 3, mag = 10 ** Math.floor(Math.log10(raw));
+  const stepV = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((v) => v >= raw);
+  const yMax = stepV * Math.ceil(max / stepV);
+  const y = (v) => top + plotH - (v / yMax) * plotH;
+  const el = (tag, attrs, parent = svg) => {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    parent.appendChild(n); return n;
+  };
+  for (let v = 0; v <= yMax + 1; v += stepV) {
+    el('line', { x1: left, x2: W, y1: y(v), y2: y(v), class: 'grid' });
+    el('text', { x: left - 6, y: y(v) + 3, 'text-anchor': 'end', class: 'axis' }).textContent = fmtShort(v);
+  }
+  const slot = plotW / 12, bw = Math.min(9, slot / 2 - 2);
+  // Balken mit runden Enden oben, flach an der Grundlinie
+  const barPath = (x, v) => {
+    const h = Math.max(0, y(0) - y(v)); if (h <= 0) return '';
+    const r = Math.min(3, h, bw / 2), y0 = y(0), y1 = y(v);
+    return `M${x} ${y0} V${y1 + r} Q${x} ${y1} ${x + r} ${y1} H${x + bw - r} Q${x + bw} ${y1} ${x + bw} ${y1 + r} V${y0} Z`;
+  };
+  const groups = [];
+  months.forEach((m, i) => {
+    const g = el('g', {});
+    const x0 = left + i * slot;
+    const hl = el('rect', { x: x0 + 1, y: top, width: slot - 2, height: plotH, rx: 4, class: 'hl' }, g);
+    hl.style.display = 'none';
+    const cx = x0 + slot / 2;
+    if (m.in) el('path', { d: barPath(cx - bw - 1, m.in), class: 'b-in' }, g);
+    if (m.out) el('path', { d: barPath(cx + 1, m.out), class: 'b-out' }, g);
+    el('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: 'axis' }, g).textContent =
+      monthShort.format(new Date(cur.y, i, 1)).replace('.', '').slice(0, 3);
+    const hit = el('rect', { x: x0, y: 0, width: slot, height: H, class: 'hit' }, g);
+    hit.onclick = () => { ySel = ySel === i ? null : i; mark(); };
+    groups.push({ g, hl });
+  });
+  function mark() {
+    groups.forEach(({ g, hl }, i) => {
+      hl.style.display = ySel === i ? '' : 'none';
+      g.classList.toggle('dim', ySel !== null && ySel !== i);
+    });
+    const info = $('#yBarInfo');
+    if (ySel === null) { info.textContent = 'Tippe auf einen Monat für Details.'; return; }
+    const m = months[ySel];
+    const name = monthLong.format(new Date(cur.y, ySel, 1));
+    info.textContent = m.n
+      ? `${name}: Einnahmen ${fmt(m.in)} · Ausgaben ${fmt(m.out)} · Übrig ${fmt(m.in - m.out)}`
+      : `${name}: keine Buchungen`;
+  }
+  mark();
+}
+
 /* ---------- Eintrag-Dialog ---------- */
 const dlg = $('#entryDlg');
 let editing = null, fType = 'out', fCat = null;
 
 function setType(t) {
   fType = t;
-  document.querySelectorAll('.segbtn').forEach((b) => b.classList.toggle('on', b.dataset.type === t));
+  document.querySelectorAll('#entryDlg .segbtn').forEach((b) => b.classList.toggle('on', b.dataset.type === t));
   const cats = t === 'in' ? db.catsIn : db.catsOut;
   if (!cats.includes(fCat)) fCat = cats[0];
   const box = $('#fCats');
@@ -264,7 +404,7 @@ function setType(t) {
   }
   $('#fSave').style.background = t === 'in' ? 'var(--in)' : 'var(--out)';
 }
-document.querySelectorAll('.segbtn').forEach((b) => (b.onclick = () => setType(b.dataset.type)));
+document.querySelectorAll('#entryDlg .segbtn').forEach((b) => (b.onclick = () => setType(b.dataset.type)));
 
 function openEntry(type, entry = null) {
   editing = entry;
