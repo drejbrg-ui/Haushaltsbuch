@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Haushalt">
+<title>Haushaltsbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="nav" id="prev" aria-label="Vorheriger Monat">‹</button>
+  <h1 id="monthLabel">–</h1>
+  <button class="nav" id="next" aria-label="Nächster Monat">›</button>
+</header>
+
+<main>
+  <section class="card summary">
+    <div class="saldo">
+      <span class="label">Übrig diesen Monat</span>
+      <span class="big" id="saldo">0,00 €</span>
+    </div>
+    <div class="split">
+      <div><span class="label">Einnahmen</span><span class="in" id="sumIn">0,00 €</span></div>
+      <div><span class="label">Ausgaben</span><span class="out" id="sumOut">0,00 €</span></div>
+    </div>
+    <div class="budget" id="budgetBox" hidden>
+      <div class="budget-head"><span class="label">Budget</span><span id="budgetText"></span></div>
+      <div class="bar"><div id="budgetBar"></div></div>
+    </div>
+  </section>
+
+  <section class="card" id="catCard" hidden>
+    <h2>Ausgaben nach Kategorie</h2>
+    <ul id="cats" class="cats"></ul>
+  </section>
+
+  <section>
+    <h2 class="list-title">Buchungen</h2>
+    <div id="list"></div>
+    <p class="empty" id="empty">Noch keine Buchungen in diesem Monat.<br>Tippe auf <b>＋</b>, um loszulegen.</p>
+  </section>
+
+  <footer class="foot">
+    <button class="link" id="openSettings">Einstellungen &amp; Datensicherung</button>
+  </footer>
+</main>
+
+<div class="fab-row">
+  <button class="fab in" id="addIn" aria-label="Einnahme hinzufügen">＋ Einnahme</button>
+  <button class="fab out" id="addOut" aria-label="Ausgabe hinzufügen">＋ Ausgabe</button>
+</div>
+
+<!-- Eintrag-Dialog -->
+<dialog id="entryDlg">
+  <form method="dialog" id="entryForm">
+    <div class="seg" role="tablist">
+      <button type="button" data-type="out" class="segbtn">Ausgabe</button>
+      <button type="button" data-type="in" class="segbtn">Einnahme</button>
+    </div>
+    <label class="amount">
+      <input id="fAmount" inputmode="decimal" placeholder="0,00" autocomplete="off" required>
+      <span>€</span>
+    </label>
+    <div class="chips" id="fCats"></div>
+    <label class="field"><span>Notiz</span><input id="fNote" placeholder="optional" autocomplete="off"></label>
+    <label class="field"><span>Datum</span><input id="fDate" type="date" required></label>
+    <div class="actions">
+      <button type="button" class="ghost danger" id="fDelete" hidden>Löschen</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" id="fCancel">Abbrechen</button>
+      <button type="submit" class="primary" id="fSave">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Einstellungen -->
+<dialog id="setDlg">
+  <form method="dialog">
+    <h2>Einstellungen</h2>
+    <label class="field"><span>Monatsbudget für Ausgaben (€)</span>
+      <input id="sBudget" inputmode="decimal" placeholder="z. B. 1500"></label>
+    <label class="field"><span>Ausgaben-Kategorien (mit Komma getrennt)</span>
+      <textarea id="sCatsOut" rows="3"></textarea></label>
+    <label class="field"><span>Einnahme-Kategorien</span>
+      <textarea id="sCatsIn" rows="2"></textarea></label>
+    <h3>Datensicherung</h3>
+    <p class="hint">Deine Daten liegen nur auf diesem iPhone. Sichere sie ab und zu, z. B. in der Dateien-App.</p>
+    <div class="btns">
+      <button type="button" class="ghost" id="exportJson">Backup speichern</button>
+      <button type="button" class="ghost" id="importJson">Backup laden</button>
+      <button type="button" class="ghost" id="exportCsv">Als CSV (Excel)</button>
+    </div>
+    <input type="file" id="fileIn" accept="application/json,.json" hidden>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" class="primary" id="sSave">Fertig</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
