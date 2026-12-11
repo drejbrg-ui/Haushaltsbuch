@@ -7,6 +7,7 @@ const DEFAULTS = {
   budget: 0,            // Cent, 0 = aus
   catsOut: ['Lebensmittel', 'Wohnen', 'Mobilität', 'Freizeit', 'Kleidung', 'Gesundheit', 'Verträge', 'Sonstiges'],
   catsIn: ['Gehalt', 'Kindergeld', 'Sonstiges'],
+  recurring: [],        // {id, type, amount, cat, note, day (1-31), last:'YYYY-MM' (zuletzt eingetragen)}
 };
 
 function load() {
@@ -45,6 +46,30 @@ function toast(msg) {
   t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2200);
+}
+
+/* ---------- Wiederkehrende Buchungen ---------- */
+const nextMonth = (ym) => { let [y, m] = ym.split('-').map(Number); m++; if (m > 12) { m = 1; y++; } return `${y}-${pad(m)}`; };
+function dueDate(ym, day) {
+  const [y, m] = ym.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();           // z. B. 31. → 28./29. Februar
+  return `${ym}-${pad(Math.min(day, last))}`;
+}
+// Trägt alle fälligen Monate seit dem letzten Eintrag nach (auch wenn die App länger nicht geöffnet war)
+function applyRecurring() {
+  const today = isoDate(new Date());
+  let added = 0;
+  for (const r of db.recurring) {
+    let ym = nextMonth(r.last);
+    while (dueDate(ym, r.day) <= today) {
+      db.entries.push({ id: uid(), type: r.type, amount: r.amount, cat: r.cat, note: r.note,
+        date: dueDate(ym, r.day), recId: r.id });
+      r.last = ym; added++;
+      ym = nextMonth(ym);
+    }
+  }
+  if (added) save();
+  return added;
 }
 
 /* ---------- Monat ---------- */
@@ -126,6 +151,10 @@ function render() {
       b.querySelector('.dot').classList.add(e.type);
       b.querySelector('.cat').textContent = e.cat;
       b.querySelector('.note').textContent = e.note || '';
+      if (e.recId && db.recurring.some((r) => r.id === e.recId)) {
+        const mk = document.createElement('span'); mk.className = 'rec-mark'; mk.textContent = '↻';
+        mk.title = 'wiederkehrend'; b.querySelector('.cat').appendChild(mk);
+      }
       const amt = b.querySelector('.amt');
       amt.textContent = (e.type === 'in' ? '+ ' : '− ') + fmt(e.amount);
       amt.classList.add(e.type);
@@ -168,6 +197,9 @@ function openEntry(type, entry = null) {
   const inShownMonth = today.getFullYear() === cur.y && today.getMonth() === cur.m;
   $('#fDate').value = entry ? entry.date : isoDate(inShownMonth ? today : new Date(cur.y, cur.m, 1));
   $('#fDelete').hidden = !entry;
+  $('#fRepeat').checked = false;
+  $('#fRepeatRow').hidden = !!entry;
+  $('#fRecHint').hidden = !(entry && entry.recId && db.recurring.some((r) => r.id === entry.recId));
   dlg.showModal();
   if (!entry) setTimeout(() => $('#fAmount').focus(), 50);
 }
@@ -184,7 +216,13 @@ $('#entryForm').addEventListener('submit', (ev) => {
   const date = $('#fDate').value || isoDate(new Date());
   const data = { type: fType, amount, cat: fCat, note: $('#fNote').value.trim(), date };
   if (editing) Object.assign(editing, data);
-  else db.entries.push({ id: uid(), ...data });
+  else if ($('#fRepeat').checked) {
+    const r = { id: uid(), type: data.type, amount, cat: data.cat, note: data.note,
+      day: Number(date.slice(8, 10)), last: date.slice(0, 7) };
+    db.recurring.push(r);
+    db.entries.push({ id: uid(), ...data, recId: r.id });
+    toast(`Wird jetzt jeden Monat am ${r.day}. eingetragen`);
+  } else db.entries.push({ id: uid(), ...data });
   save();
   dlg.close();
   // zum Monat der Buchung springen
@@ -207,8 +245,41 @@ $('#openSettings').onclick = () => {
   $('#sBudget').value = db.budget ? centsToInput(db.budget) : '';
   $('#sCatsOut').value = db.catsOut.join(', ');
   $('#sCatsIn').value = db.catsIn.join(', ');
+  renderRecurring();
   sdlg.showModal();
 };
+
+function renderRecurring() {
+  const box = $('#recList');
+  box.innerHTML = '';
+  if (!db.recurring.length) {
+    box.innerHTML = '<p class="hint">Noch keine. Beim Eintragen einer Buchung „Jeden Monat wiederholen“ einschalten.</p>';
+    return;
+  }
+  for (const r of db.recurring) {
+    const row = document.createElement('div');
+    row.className = 'rec';
+    row.innerHTML = `<div class="txt"><b></b><small></small></div>
+      <button type="button" class="ghost">Betrag</button><button type="button" class="ghost danger">Beenden</button>`;
+    row.querySelector('b').textContent = r.note ? `${r.cat} · ${r.note}` : r.cat;
+    row.querySelector('small').textContent =
+      `${r.type === 'in' ? '+' : '−'} ${fmt(r.amount)} · jeden Monat am ${r.day}.`;
+    const [bAmt, bEnd] = row.querySelectorAll('button');
+    bAmt.onclick = () => {
+      const v = prompt('Neuer Betrag ab dem nächsten Monat (€):', centsToInput(r.amount));
+      if (v === null) return;
+      const c = parseAmount(v);
+      if (!(c > 0)) { toast('Ungültiger Betrag'); return; }
+      r.amount = c; save(); renderRecurring(); toast('Betrag geändert');
+    };
+    bEnd.onclick = () => {
+      if (!confirm('Diese wiederkehrende Buchung beenden? Bereits eingetragene Buchungen bleiben erhalten.')) return;
+      db.recurring = db.recurring.filter((x) => x !== r);
+      save(); renderRecurring(); render();
+    };
+    box.appendChild(row);
+  }
+}
 sdlg.addEventListener('click', (e) => { if (e.target === sdlg) sdlg.close(); });
 $('#sSave').onclick = () => {
   const b = parseAmount($('#sBudget').value);
@@ -251,10 +322,15 @@ $('#fileIn').onchange = async (ev) => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.entries)) throw new Error();
     if (!confirm(`Backup mit ${d.entries.length} Buchungen laden? Die aktuellen Daten werden ersetzt.`)) return;
-    db = { ...DEFAULTS, ...d }; save(); sdlg.close(); render(); toast('Backup geladen');
+    db = { ...DEFAULTS, ...d }; save(); applyRecurring(); sdlg.close(); render(); toast('Backup geladen');
   } catch (_) { toast('Datei ist kein gültiges Backup'); }
 };
 
 /* ---------- Start ---------- */
+applyRecurring();
 render();
+// Falls die App über Nacht offen bleibt: beim Zurückkehren neu prüfen
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && applyRecurring()) render();
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

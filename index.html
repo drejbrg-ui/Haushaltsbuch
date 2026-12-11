@@ -73,6 +73,11 @@
     <div class="chips" id="fCats"></div>
     <label class="field"><span>Notiz</span><input id="fNote" placeholder="optional" autocomplete="off"></label>
     <label class="field"><span>Datum</span><input id="fDate" type="date" required></label>
+    <label class="toggle" id="fRepeatRow">
+      <span><b>Jeden Monat wiederholen</b><small>z. B. für Miete – wird jeden Monat automatisch eingetragen</small></span>
+      <input type="checkbox" id="fRepeat"><i></i>
+    </label>
+    <p class="hint rec-hint" id="fRecHint" hidden>↻ Diese Buchung wiederholt sich monatlich. Änderungen hier gelten nur für diesen Monat – den Dauerauftrag verwaltest du in den Einstellungen.</p>
     <div class="actions">
       <button type="button" class="ghost danger" id="fDelete" hidden>Löschen</button>
       <span class="spacer"></span>
@@ -92,6 +97,8 @@
       <textarea id="sCatsOut" rows="3"></textarea></label>
     <label class="field"><span>Einnahme-Kategorien</span>
       <textarea id="sCatsIn" rows="2"></textarea></label>
+    <h3>Wiederkehrende Buchungen</h3>
+    <div id="recList"></div>
     <h3>Datensicherung</h3>
     <p class="hint">Deine Daten liegen nur auf diesem iPhone. Sichere sie ab und zu, z. B. in der Dateien-App.</p>
     <div class="btns">
